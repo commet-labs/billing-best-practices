@@ -15,21 +15,27 @@ Automatic retries (with backoff)
   |
   +--> Payment succeeds --> active (back to normal)
   |
-  +--> All retries exhausted --> canceled (access revoked)
+  +--> All retries exhausted --> moves to the plan group's default plan, if there is one
+                                (subscription.plan_changed with cancelReason)
+                            --> otherwise canceled, cancelReason "dunning_exhausted" (access revoked)
 ```
 
-The customer keeps full access during the grace period. This is intentional -- cutting off access immediately punishes customers for problems that are usually temporary and outside their control.
+The customer keeps access during the grace period: usage and seats keep working. This is intentional -- cutting off access immediately punishes customers for problems that are usually temporary and outside their control. New purchases are blocked, though: while `past_due`, plan changes, add-ons, credit packs and balance top-ups are rejected until the outstanding invoice is paid, and the API error's `details.recoveryUrl` is the link where the customer pays it.
 
 ## Retry Schedule
 
 Space retries to account for common recovery patterns: bank holds clear within hours, card limit resets happen overnight, and customers update payment methods within a few days.
 
-| Attempt | Timing | Why |
-|---------|--------|-----|
-| 1st retry | Day 1 after the original decline | First recovery attempt |
-| 2nd retry | Day 3 | Give the customer time to update payment |
-| 3rd retry | Day 5 | Continue the recovery window |
-| Final retry | Day 7 | A decline exhausts dunning and cancels |
+In Commet the retry window is set per organization in **Settings → Revenue recovery**. Each window has a fixed calendar counted from the original decline:
+
+| Window | Retries | Days after the failure |
+|--------|---------|------------------------|
+| 7 days (default) | 4 | 1, 3, 5, 7 |
+| 14 days | 6 | 1, 3, 5, 7, 10, 13 |
+| 21 days | 8 | 1, 3, 5, 9, 11, 13, 15, 20 |
+| 30 days | 8 | 1, 3, 5, 9, 14, 19, 24, 29 |
+
+A subscription never retries for longer than its billing period: weekly subscriptions always use 7 days and monthly ones at most 21. A subscription keeps the window it had when its payment failed. Each retry tries the default saved method, then the other saved methods on the same connection. When the last retry is declined, the invoice becomes `uncollectible`, `payment.retry_failed` fires, and the subscription moves to the plan group's default plan or is canceled.
 
 ```typescript
 import { Commet } from "@commet/node";
@@ -37,11 +43,11 @@ import { Commet } from "@commet/node";
 const commet = new Commet({ apiKey: process.env.COMMET_API_KEY! });
 
 // Check subscription status after a payment failure event
-app.post("/webhooks/commet", async (req, res) => {
+app.post("/webhooks/commet", express.raw({ type: "application/json" }), async (req, res) => {
   const event = commet.webhooks.verifyAndParse({
-    rawBody: req.body,
-    signature: req.headers["x-commet-signature"],
-    secret: process.env.COMMET_WEBHOOK_SECRET,
+    rawBody: req.body.toString("utf8"), // raw bytes, not express.json()
+    signature: req.header("x-commet-signature") ?? null,
+    secret: process.env.COMMET_WEBHOOK_SECRET!,
   });
 
   if (!event) {
@@ -51,7 +57,10 @@ app.post("/webhooks/commet", async (req, res) => {
 
   switch (event.event) {
     case "payment.failed":
-      await notifyCustomerPaymentFailed(event.data.customerId);
+      // event.data.recoveryUrl is a ready-to-use pay link (no createRecoveryLink needed).
+      // Commet already emails the customer unless customer emails are off,
+      // so use this for in-app messaging.
+      await showPaymentBanner(event.data.customerId, event.data.recoveryUrl);
       break;
 
     case "payment.recovered":
@@ -60,6 +69,7 @@ app.post("/webhooks/commet", async (req, res) => {
 
     case "payment.retry_failed":
       // All retries exhausted -- the subscription was canceled
+      // or moved to the plan group's default plan
       await handleInvoluntaryChurn(event.data.customerId);
       break;
   }
@@ -68,7 +78,14 @@ app.post("/webhooks/commet", async (req, res) => {
 
 ## Customer Communication
 
-The emails you send during a payment failure directly impact recovery rates. Be helpful, not threatening.
+The emails customers get during a payment failure directly impact recovery rates. Be helpful, not threatening.
+
+**Commet already sends these emails by default.** It emails the customer when a payment fails, when it is recovered, and when the subscription is canceled or its plan changes, unless customer emails are turned off in the organization settings (Customer communication). Choose one:
+
+- Keep Commet's emails and use webhooks only for in-app messaging.
+- Turn off customer emails and send the sequence below yourself, linking to `recoveryUrl` from `payment.failed`.
+
+Don't do both, or customers get every message twice.
 
 ### Email Sequence
 
@@ -114,6 +131,8 @@ async function getSubscriptionBanner(customerId: string) {
   const subscription = data[0];
 
   if (subscription) {
+    // If you stored recoveryUrl from payment.failed, use it instead.
+    // Call createRecoveryLink only when you need a fresh link.
     const recovery = await commet.subscriptions.createRecoveryLink({
       id: subscription.id,
     });
@@ -162,11 +181,11 @@ The cheapest payment failure to recover is the one that never happens.
 
 ```typescript
 // Capture card expiry from payment method events
-app.post("/webhooks/commet", async (req, res) => {
+app.post("/webhooks/commet", express.raw({ type: "application/json" }), async (req, res) => {
   const event = commet.webhooks.verifyAndParse({
-    rawBody: req.body,
-    signature: req.headers["x-commet-signature"],
-    secret: process.env.COMMET_WEBHOOK_SECRET,
+    rawBody: req.body.toString("utf8"), // raw bytes, not express.json()
+    signature: req.header("x-commet-signature") ?? null,
+    secret: process.env.COMMET_WEBHOOK_SECRET!,
   });
 
   if (!event) {

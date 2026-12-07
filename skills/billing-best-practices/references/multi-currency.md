@@ -112,8 +112,8 @@ The approach to regional pricing: define your canonical price in USD, then optio
 
 Most currencies use two decimal places ($99.99 = 9999 cents). Some don't use decimals at all.
 
-| Currency | How $100 is stored | Notes |
-|----------|-------------------|-------|
+| Currency | How 100 units of the currency are stored | Notes |
+|----------|------------------------------------------|-------|
 | USD | `10000` | 100.00 in cents |
 | CLP | `100` | No decimal places |
 | PYG | `100` | No decimal places |
