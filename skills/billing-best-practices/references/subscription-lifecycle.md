@@ -105,7 +105,7 @@ Every paid subscription tracks its billing cycle:
 | `currentPeriod` | `start`, `end`, and `daysRemaining` of the current period |
 | `nextBillingDate` | Next renewal instant, null when no renewal is scheduled |
 
-The subscription currency is locked after the first payment.
+The subscription currency is locked after the first payment. It changes only at a renewal that applies a version move charging it in USD (see [Multi-Currency](./multi-currency.md)).
 
 ## Checking Subscription State
 
@@ -238,7 +238,7 @@ A canceled subscription can be reactivated through `subscriptions.reactivate()`.
 
 1. **Grant access on `active`, `trialing`, and `past_due`.** Don't cut off customers during grace periods.
 2. **Query current state for access.** Use webhooks for background reactions.
-3. **Currency is immutable after first payment.** The selected price and the checkout request country resolve it. Plan accordingly.
+3. **Currency is fixed after first payment.** The selected price and the checkout request country resolve it. Only a version move with `currency: "usd"` can switch it, at a renewal. Plan accordingly.
 4. **Trial conversion uses the exact trial-end instant.**
 
 ## Related
