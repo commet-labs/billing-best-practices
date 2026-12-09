@@ -116,7 +116,7 @@ A move to a shorter interval is scheduled even when the target plan has a higher
 
 ## Intro Offers and Plan Changes
 
-Intro offers (discounted first N months) end when the customer makes an immediate plan change. The new plan starts at its regular price unless the change explicitly applies a new Offer; a scheduled change cannot carry one.
+An applied Offer (intro or otherwise) belongs to the subscription. On a plan or interval change it continues on the new plan for the cycles it still had left, and the change charge counts as the next discounted cycle. It ends with the change only when the Offer's plan or interval limit leaves out the new plan or interval, when the change moves to a free plan, or when an immediate change passes its own `offerId` or `promoCode`, which then applies with its full duration. A scheduled change accepts neither.
 
 - Proration credit is based on what they actually paid (the intro price), not the list price
 - Automatic Introductory Offer eligibility is evaluated at creation; an active, past-due, or paused subscription in the organization disqualifies it

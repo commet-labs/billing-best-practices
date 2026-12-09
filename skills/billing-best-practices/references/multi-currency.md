@@ -71,14 +71,25 @@ await commet.plans.updatePrice({
 
 ## Currency Is Immutable
 
-Once a customer makes their first payment, `subscription.currency` is locked. It cannot change for the lifetime of that subscription. This is a deliberate design decision:
+Once a customer makes their first payment, `subscription.currency` is locked: it never changes on its own. This is a deliberate design decision:
 
 - Invoices stay consistent
 - No exchange rate surprises mid-cycle
 - Revenue tracking is predictable
 - Proration calculations are always in one currency
 
-If a customer moves countries and needs a different currency, they must cancel and create a new subscription. Moving a subscription to a newer version of its plan never changes its currency either: a version that does not sell that currency in the subscription's country refuses the move, and the reactivation of a canceled subscription, with `422 missing_regional_price`. A subscription that pays a Market price keeps paying it through version moves.
+If a customer moves countries and needs a different currency, they must cancel and create a new subscription. A version that does not sell the subscription's currency in its country refuses a version move, and the reactivation of a canceled subscription, with `422 missing_regional_price`. A subscription that pays a Market price keeps paying it through version moves.
+
+The one exception is a version move to USD. `subscriptions.changeVersion`, `plans.createMove`, `plans.publishDraft` and `plans.archiveExperiment` accept `currency: "usd"` (`changeVersion` directly; the plan calls per subscriber in `changes`). When the new version doesn't sell the subscription's currency in its country, the subscription then pays the version's USD price from its next renewal, and the whole move waits for that renewal. The move is refused with a `currency_held_by_*` code while the subscription pays through dLocal, is on a balance plan, or holds customer credit, a fixed-amount discount, an unused prepaid period or a scheduled pause.
+
+```typescript
+await commet.subscriptions.changeVersion({
+  id: "sub_xxx",
+  planVersionId: "plr_xxx",
+  effective: "period_end",
+  currency: "usd",
+});
+```
 
 ## Supported Currencies
 

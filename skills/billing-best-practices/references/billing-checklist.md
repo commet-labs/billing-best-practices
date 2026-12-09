@@ -83,7 +83,7 @@ app.post("/webhooks/commet", async (req, res) => {
 - [ ] **Upgrade works and is charged correctly.** Verify the prorated invoice has the right credit and charge amounts.
 - [ ] **Downgrade schedules for end of period.** Customer keeps current plan until renewal.
 - [ ] **Interval change (monthly to yearly) works.** Treated as upgrade, applied immediately.
-- [ ] **Seats are prorated on upgrade.** Extra seats on the old plan generate credit.
+- [ ] **Seats on upgrade.** Old extra-seat charges are not credited; seats above the new plan's included amount are billed for the full new period.
 - [ ] **Usage overage is billed on upgrade.** Pending overage is charged at the old plan's rate.
 - [ ] **Warning messages show for downgrades.** If seats or usage exceed the new plan's limits, the customer sees a clear warning before confirming.
 
