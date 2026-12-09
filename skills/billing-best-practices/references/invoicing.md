@@ -9,13 +9,14 @@ Invoices are the financial record of every charge. Understanding when they're ge
 | Recurring | Every billing cycle | Plan base + usage overage + seats + addons |
 | Overage | Between billing cycles (quarterly/yearly only) | Usage overage only |
 | Plan change | Customer upgrades mid-cycle | Credit for old plan + charge for new plan |
-| Credit purchase | Customer buys credits | Quantity × price per credit |
+| Credit purchase | Customer buys a credit pack | Credit pack amount |
 | Balance top-up | Customer adds funds to balance | Top-up amount |
 | Add-on activation | Customer activates an add-on mid-period | Prorated add-on amount |
 | Reactivation | Customer reactivates a canceled subscription | New period charge |
 | Resume | A period-end pause resumes | New period charge |
 | One-time payment | Standalone one-time charge | One-time amount |
 | Adjustment | Manual correction from dashboard | One-off charge or credit |
+| Prepayment | Customer pays several future periods upfront (`prepaidPeriods`) | `prepaid_period` lines; each prepaid period then renews with a `$0` "(prepaid)" plan base |
 
 ## Recurring Invoice
 
@@ -59,10 +60,11 @@ This means a recurring invoice can contain charges for two different periods:
 | `feature_quota` | Quota charges (advance or true-up) |
 | `addon_base` | Addon recurring charge |
 | `balance_overage` | Overage when balance model allows going negative |
-| `discount` | Active Offer discount |
+| `discount` | Discount from any applied Offer (introductory, direct, promo code or card promotion) |
 | `promo_code_discount` | Promo-code discount |
-| `credit` | Customer credit applied to reduce total |
+| `credit` | Proration credit on a plan change, or customer credit applied to a recurring invoice |
 | `one_time` | Standalone one-time payment |
+| `prepaid_period` | A future period paid in advance on a prepayment invoice |
 
 ## Billing Cycles
 
@@ -70,11 +72,15 @@ This means a recurring invoice can contain charges for two different periods:
 
 Every billing cycle is a full invoice with all charges. Simple.
 
-### Quarterly and Yearly
+### Weekly
 
-Quotas (usage, credits, balance) reset **monthly**, even though the plan is billed quarterly or yearly. This creates a split:
+Weekly plans bill and reset every 7 days.
 
-- **Billing month** (every 3 or 12 months): Full invoice with plan base, seats, usage, addons
+### Quarterly, Semiannual and Yearly
+
+Quotas (usage, credits, balance) reset **monthly**, even though the plan is billed quarterly, semiannually or yearly. This creates a split:
+
+- **Billing month** (every 3, 6 or 12 months): Full invoice with plan base, seats, usage, addons
 - **Non-billing month**: Only overage is billed (if any)
 
 ```
@@ -93,7 +99,7 @@ Jan (billing month): Full invoice again
 | Model | Non-Billing Month |
 |-------|------------------|
 | Metered | Mini-invoice with overage if any, otherwise nothing |
-| Credits | Reset only, no invoice (credits block when exhausted) |
+| Credits | Reset only, no invoice, unless the plan allows credit overage |
 | Balance (block on exhaustion) | Reset only, no invoice |
 | Balance (allow overage) | Mini-invoice if overage > $0, otherwise reset only |
 
@@ -125,16 +131,16 @@ Invoice includes: plan base (advance) + overage (true-up for previous period)
 
 ```typescript
 // Customer uses credits throughout the period
-// When credits reach 0: access blocked immediately
-// Customer can buy more credits to continue
+// When credits reach 0: access blocked, unless the plan allows credit overage
+// Customer can purchase credit packs (or any quantity at the price per credit) to continue
 
 await commet.subscriptions.purchaseCredits({
   id: "sub_xxx",
-  quantity: 500,
+  creditPackId: "cpk_xxx",
 });
 ```
 
-Invoice includes: plan base (advance). No overage -- credits block when exhausted. Credit purchases generate separate invoices.
+Invoice includes: plan base (advance). By default there is no overage, because credits block when exhausted. A plan with `blockOnExhaustion: false` and a price per credit bills the shortfall as overage at the next renewal (trials and free plans always stop). Credit purchases generate separate invoices.
 
 ### Balance
 

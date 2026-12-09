@@ -44,7 +44,7 @@ await commet.subscriptions.changePlan({
 
 ## Upgrade with Extra Seats
 
-When the customer has extra seats beyond the plan's included count, those are prorated too.
+Extra-seat charges already paid are **not credited** on an upgrade. Only the old plan's effective base price is credited. Seats above the new plan's included amount are billed for the full new period in advance.
 
 ```
 Current plan: Pro $99/mo, 5 included seats, $25/extra
@@ -54,16 +54,15 @@ Upgrades to: Business $299/mo, 10 included seats, $20/extra
 On January 15 (15 days remaining of 30)
 
 Plan credit:  $99 x (15/30)  = $49.50
-Seats credit: $75 x (15/30)  = $37.50
-Total credit:                   $87.00
+Seats credit: $0 (extra-seat charges are not credited)
 
 New plan charge: $299 (full, period resets)
 New seat charge: $0 (8 seats within 10 included)
 
-They pay: $299 - $87.00 = $212.00
+They pay: $299 - $49.50 = $249.50
 ```
 
-The customer's 8 seats are now covered by the Business plan's 10 included seats, so they stop paying for extra seats.
+The customer's 8 seats are now covered by the Business plan's 10 included seats, so they stop paying for extra seats from the new period on.
 
 ## Upgrade with Pending Overage
 
@@ -147,16 +146,19 @@ When a customer moves from free to paid, there's no credit to give -- the free p
 
 If the customer is on an intro offer (discounted first N months), the credit calculation uses the **effective price** -- what they actually paid, not the list price.
 
-```
-Customer on Pro at intro price of $49/mo (list: $99)
-Upgrades to Business $299/mo on day 15
+An applied Offer belongs to the subscription, not to the plan. On a plan or interval change it continues on the new plan for the cycles it still had left, and the change charge counts as the next discounted cycle.
 
-Credit: $49 x (15/30) = $24.50 (based on what they paid)
-Charge: $299 (full price, intro offer lost on plan change)
-They pay: $274.50
+```
+Customer on Pro at 50% off for 3 cycles (list: $100, pays $50), paid cycle 1
+Upgrades to Business $300/mo on day 15
+
+Credit: $50 x (15/30) = $25.00   (based on what they paid)
+Charge: $300 x 50%    = $150.00  (cycle 2 of the discount, on the new plan)
+They pay: $125.00
+Next renewal: $150.00 (cycle 3), then $300
 ```
 
-Intro offers end on an immediate plan change. The new plan starts at its regular price unless the change explicitly applies a new Offer.
+The discount ends with the change only when the Offer is limited to plans or a billing interval that leaves out the new one, when the change moves to a free plan, or when an immediate change passes its own `offerId` or `promoCode` (which then applies with its full duration). A scheduled change accepts neither.
 
 ## Common Gotchas
 

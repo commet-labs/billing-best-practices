@@ -25,7 +25,7 @@ Every subscription moves through a set of states. Understanding these transition
      v               │
    active ◄──────────┘
      │
-     ├── payment fails ──► past_due ──► canceled (retries exhausted)
+     ├── payment fails ──► past_due ──► canceled, or default plan (retries exhausted)
      ├── pause ──► paused ──► resume ──► active / trialing
      └── customer cancels ──► canceled
 ```
@@ -66,7 +66,7 @@ const subscription = await commet.subscriptions.create({
 
 ### Trial Period
 
-Trials require a payment method upfront (collected via setup checkout) but don't charge until the trial ends.
+By default, trials require a payment method upfront (collected via setup checkout) but don't charge until the trial ends. Trial days live on the plan price (`trialDays`, `trialRequiresPaymentMethod`).
 
 ```typescript
 const subscription = await commet.subscriptions.create({
@@ -80,7 +80,25 @@ const subscription = await commet.subscriptions.create({
 // Trial expires --> billing engine charges first invoice --> status: active
 ```
 
-During the trial: full access, no charge, usage accumulates. At the first paid invoice, a retryable provider decline moves the subscription to `past_due`; a missing payment method or customer-action-required outcome leaves it in `pending_payment` until checkout is completed.
+During the trial: full access within included amounts, no charge, usage accumulates. Overage is blocked until the subscription becomes active. At the first paid invoice, a retryable provider decline moves the subscription to `past_due`; a missing payment method or customer-action-required outcome leaves it in `pending_payment` until checkout is completed.
+
+### Trial Without a Payment Method
+
+A price with `trialRequiresPaymentMethod: false` starts the trial at once, with no checkout:
+
+```typescript
+const subscription = await commet.subscriptions.create({
+  customerId: "cus_abc123",
+  planId: "pln_pro",
+});
+
+// Status: trialing, checkoutUrl: null, hasPaymentMethod: false
+// Customer adds a card from the portal or subscriptions.updatePaymentMethod
+// Trial ends without a card --> no charge; moves to the plan group's default plan,
+// or canceled with cancelReason "trial_ended_without_payment_method"
+```
+
+So a `null` `checkoutUrl` means either `active` (free plan) or `trialing` (card-less trial). Such a subscription cannot be created with `offerId`, `promoCode`, `cardPromotionId`, `provider` or `paymentMethodTypes`.
 
 ### Free Plan
 
@@ -100,12 +118,12 @@ Every paid subscription tracks its billing cycle:
 
 | Field | Purpose |
 |-------|---------|
-| `billingInterval` | `weekly`, `monthly`, `quarterly`, `yearly`, or `one_time` |
+| `billingInterval` | `weekly`, `monthly`, `quarterly`, `semiannual`, `yearly`, or `one_time` |
 | `billingDayOfMonth` | Day of month derived from the billing anchor; informational, not the scheduler |
 | `currentPeriod` | `start`, `end`, and `daysRemaining` of the current period |
 | `nextBillingDate` | Next renewal instant, null when no renewal is scheduled |
 
-The subscription currency is locked after the first payment.
+The subscription currency is locked after the first payment. It changes only at a renewal that applies a version move charging it in USD (see [Multi-Currency](./multi-currency.md)).
 
 ## Checking Subscription State
 
@@ -117,11 +135,11 @@ Listen for state change events and update your app in real time. This is the mos
 
 ```typescript
 // In your webhook handler
-app.post("/webhooks/commet", async (req, res) => {
+app.post("/webhooks/commet", express.raw({ type: "application/json" }), async (req, res) => {
   const event = commet.webhooks.verifyAndParse({
-    rawBody: req.body,
-    signature: req.headers["x-commet-signature"],
-    secret: process.env.COMMET_WEBHOOK_SECRET,
+    rawBody: req.body.toString("utf8"), // raw bytes, not express.json()
+    signature: req.header("x-commet-signature") ?? null,
+    secret: process.env.COMMET_WEBHOOK_SECRET!,
   });
 
   if (!event) {
@@ -140,6 +158,12 @@ app.post("/webhooks/commet", async (req, res) => {
 
     case "subscription.canceled":
       await revokeAccess(event.data.customerId);
+      break;
+
+    case "subscription.plan_changed":
+      // Also sent when a cancellation, exhausted dunning or a card-less trial end
+      // moves the subscription to the plan group's default plan
+      await syncPlan(event.data.customerId, event.data.currentPlan.id);
       break;
 
     case "trial.will_end":
@@ -230,6 +254,8 @@ await commet.subscriptions.cancel({
 });
 ```
 
+When the plan's group has a default free plan, cancelling a paid subscription moves it to that plan instead of ending it: now with `immediate: true`, otherwise at the end of the period or trial as a scheduled plan change that `uncancel` undoes. You get `subscription.plan_changed` with `cancelReason`, never `subscription.canceled`. Cancelling the default plan itself ends the subscription.
+
 ## Reactivation
 
 A canceled subscription can be reactivated through `subscriptions.reactivate()`. Commet charges first and restores state only after payment succeeds.
@@ -238,7 +264,7 @@ A canceled subscription can be reactivated through `subscriptions.reactivate()`.
 
 1. **Grant access on `active`, `trialing`, and `past_due`.** Don't cut off customers during grace periods.
 2. **Query current state for access.** Use webhooks for background reactions.
-3. **Currency is immutable after first payment.** The selected price and the checkout request country resolve it. Plan accordingly.
+3. **Currency is fixed after first payment.** The selected price and the checkout request country resolve it. Only a version move with `currency: "usd"` can switch it, at a renewal. Plan accordingly.
 4. **Trial conversion uses the exact trial-end instant.**
 
 ## Related

@@ -8,7 +8,7 @@ A pre-launch checklist for SaaS billing. Go through each section before acceptin
 - [ ] **Test each plan.** Free, paid monthly, paid yearly, trial. Each path has different logic.
 - [ ] **Test success and decline payment methods.** Use the sandbox credentials documented for the provider configured on the organization.
 - [ ] **Verify invoice generation.** After a billing cycle, check that invoices contain the correct line items, amounts, and tax.
-- [ ] **Test the full billing cycle.** Advance the clock in test mode and verify that recurring invoices are generated correctly.
+- [ ] **Test the full billing cycle.** Advance the sandbox Test Clock (dashboard Dev Tools, or `commet.testClock.advance(...)` and poll `commet.testClock.get()` until the run finishes). Verify renewals, trial conversion, dunning retries and scheduled changes.
 
 ```typescript
 import { Commet } from "@commet/node";
@@ -39,6 +39,7 @@ console.log(subscription.status); // "pending_payment" or "active" (free)
 - [ ] **Handle all critical events:**
   - `subscription.activated`
   - `subscription.canceled`
+  - `subscription.plan_changed` (also sent when a cancellation or exhausted dunning moves the subscription to the plan group's default plan)
   - `subscription.past_due`
   - `payment.failed`
   - `payment.recovered`
@@ -48,11 +49,11 @@ console.log(subscription.status); // "pending_payment" or "active" (free)
 - [ ] **Log every event.** You'll need this for debugging billing issues in production.
 
 ```typescript
-app.post("/webhooks/commet", async (req, res) => {
+app.post("/webhooks/commet", express.raw({ type: "application/json" }), async (req, res) => {
   const event = commet.webhooks.verifyAndParse({
-    rawBody: req.body,
-    signature: req.headers["x-commet-signature"],
-    secret: process.env.COMMET_WEBHOOK_SECRET,
+    rawBody: req.body.toString("utf8"), // raw bytes, not express.json()
+    signature: req.header("x-commet-signature") ?? null,
+    secret: process.env.COMMET_WEBHOOK_SECRET!,
   });
 
   // Reject requests with invalid signatures
@@ -73,17 +74,17 @@ app.post("/webhooks/commet", async (req, res) => {
 
 - [ ] **Grace period is configured.** Customers should keep access during retries.
 - [ ] **Retry schedule makes sense.** Not too aggressive (annoys payment processors), not too slow (loses recovery window).
-- [ ] **Customer notification emails work.** Test the full sequence: first failure, reminder, cancellation notice.
+- [ ] **Customer notification emails work, and only once.** Commet sends payment-failed, recovered and canceled emails unless customer emails are turned off. Either keep them or send your own, not both.
 - [ ] **Payment update flow works.** Click the link in the failure email and verify the customer can update their card in one step.
 - [ ] **In-app banner shows for past_due customers.** They should see a clear, non-blocking warning with a link to fix payment.
-- [ ] **Cancellation after exhausted retries works.** Access is revoked, data is preserved, customer can resubscribe.
+- [ ] **Exhausted retries end correctly.** With a plan-group default plan the subscription moves to it (`subscription.plan_changed`); otherwise it is canceled (`cancelReason: "dunning_exhausted"`). Access is updated, data is preserved, customer can resubscribe.
 
 ## Plan Changes
 
 - [ ] **Upgrade works and is charged correctly.** Verify the prorated invoice has the right credit and charge amounts.
 - [ ] **Downgrade schedules for end of period.** Customer keeps current plan until renewal.
 - [ ] **Interval change (monthly to yearly) works.** Treated as upgrade, applied immediately.
-- [ ] **Seats are prorated on upgrade.** Extra seats on the old plan generate credit.
+- [ ] **Seats on upgrade.** Old extra-seat charges are not credited; seats above the new plan's included amount are billed for the full new period.
 - [ ] **Usage overage is billed on upgrade.** Pending overage is charged at the old plan's rate.
 - [ ] **Warning messages show for downgrades.** If seats or usage exceed the new plan's limits, the customer sees a clear warning before confirming.
 
@@ -131,15 +132,15 @@ await commet.usage.track({
 
 ## Credits and Balance (If Applicable)
 
-- [ ] **Credits block when exhausted.** Access is denied immediately when plan credits + purchased credits = 0.
-- [ ] **Credit purchase works.** Customer buys a quantity of credits, credits are available immediately.
+- [ ] **Credits block when exhausted, unless the plan allows credit overage.** By default access is denied when plan credits + purchased credits = 0; with `blockOnExhaustion: false` and a price per credit, the shortfall is billed at renewal.
+- [ ] **Credit pack purchase works.** Customer buys a pack, credits are available immediately.
 - [ ] **Purchased credits survive cancellation.** Cancel and reactivate, verify purchased credits are restored.
 - [ ] **Balance top-up works.** Customer adds funds, balance is updated immediately.
 - [ ] **Balance blocking/overage works.** Test both `blockOnExhaustion: true` (blocks immediately) and `false` (allows negative balance, charges at period end).
 
 ## Monitoring and Alerts
 
-- [ ] **Billing cron is running.** Verify it executes on schedule.
+- [ ] **Webhook deliveries are healthy.** Billing runs inside Commet, so there is no billing cron for you to monitor. Watch for failed or deactivated webhook endpoints (Commet emails you) and reconcile invoices against payments.
 - [ ] **Failed payment alerts are configured.** You should know when a payment fails, not just the customer.
 - [ ] **Invoice generation errors are monitored.** A billing cycle that fails silently is worse than one that fails loudly.
 - [ ] **Revenue dashboard shows correct numbers.** Reconcile totals with the configured provider backends and invoices.

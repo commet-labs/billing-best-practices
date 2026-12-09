@@ -72,9 +72,10 @@ await commet.subscriptions.changePlan({
 
 #### Seats Exceeding New Limit
 
-If the customer has 8 active seats and downgrades to a plan with 5 included seats, they can still downgrade -- but they'll pay for 3 extra seats at the new plan's rate.
+If the customer has 8 active seats and downgrades to a plan with 5 included seats, the outcome depends on the target plan's seat feature:
 
-Show a clear warning: "You have 8 active seats. The Starter plan includes 5. You'll be charged for 3 extra seats at $15/seat."
+- **Overage enabled:** they can downgrade and pay for 3 extra seats at the new plan's rate. Show: "You have 8 active seats. The Starter plan includes 5. You'll be charged for 3 extra seats at $15/seat."
+- **Overage disabled:** an immediate change is rejected with `seat_limit_exceeded`. A scheduled downgrade returns `seatLimitWarning` and is canceled at renewal if seats still exceed the limit. Ask the customer to remove seats first.
 
 #### Usage Exceeding New Limit
 
@@ -82,7 +83,7 @@ If the customer's current usage would exceed the new plan's included amount, sho
 
 ## Billing Interval Changes
 
-Changing the billing interval uses the order weekly, monthly, quarterly, yearly:
+Changing the billing interval uses the order weekly, monthly, quarterly, semiannual, yearly:
 
 | Change | Behavior | Reason |
 |--------|----------|--------|
@@ -116,7 +117,7 @@ A move to a shorter interval is scheduled even when the target plan has a higher
 
 ## Intro Offers and Plan Changes
 
-Intro offers (discounted first N months) end when the customer makes an immediate plan change. The new plan starts at its regular price unless the change explicitly applies a new Offer; a scheduled change cannot carry one.
+An applied Offer (intro or otherwise) belongs to the subscription. On a plan or interval change it continues on the new plan for the cycles it still had left, and the change charge counts as the next discounted cycle. It ends with the change only when the Offer's plan or interval limit leaves out the new plan or interval, when the change moves to a free plan, or when an immediate change passes its own `offerId` or `promoCode`, which then applies with its full duration. A scheduled change accepts neither.
 
 - Proration credit is based on what they actually paid (the intro price), not the list price
 - Automatic Introductory Offer eligibility is evaluated at creation; an active, past-due, or paused subscription in the organization disqualifies it
@@ -152,11 +153,11 @@ Commet does not require plans in a group to share a consumption model (metered, 
 Listen for plan change events to update your application:
 
 ```typescript
-app.post("/webhooks/commet", async (req, res) => {
+app.post("/webhooks/commet", express.raw({ type: "application/json" }), async (req, res) => {
   const event = commet.webhooks.verifyAndParse({
-    rawBody: req.body,
-    signature: req.headers["x-commet-signature"],
-    secret: process.env.COMMET_WEBHOOK_SECRET,
+    rawBody: req.body.toString("utf8"), // raw bytes, not express.json()
+    signature: req.header("x-commet-signature") ?? null,
+    secret: process.env.COMMET_WEBHOOK_SECRET!,
   });
 
   if (!event) {
