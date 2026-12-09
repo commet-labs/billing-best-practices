@@ -9,7 +9,7 @@ Invoices are the financial record of every charge. Understanding when they're ge
 | Recurring | Every billing cycle | Plan base + usage overage + seats + addons |
 | Overage | Between billing cycles (quarterly/yearly only) | Usage overage only |
 | Plan change | Customer upgrades mid-cycle | Credit for old plan + charge for new plan |
-| Credit purchase | Customer buys a credit pack | Credit pack amount |
+| Credit purchase | Customer buys credits | Quantity × price per credit |
 | Balance top-up | Customer adds funds to balance | Top-up amount |
 | Add-on activation | Customer activates an add-on mid-period | Prorated add-on amount |
 | Reactivation | Customer reactivates a canceled subscription | New period charge |
@@ -132,11 +132,11 @@ Invoice includes: plan base (advance) + overage (true-up for previous period)
 ```typescript
 // Customer uses credits throughout the period
 // When credits reach 0: access blocked, unless the plan allows credit overage
-// Customer can purchase credit packs (or any quantity at the price per credit) to continue
+// Customer can buy any quantity at the price per credit to continue
 
 await commet.subscriptions.purchaseCredits({
   id: "sub_xxx",
-  creditPackId: "cpk_xxx",
+  quantity: 500,
 });
 ```
 
