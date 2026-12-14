@@ -133,7 +133,7 @@ await commet.usage.track({
 ## Credits and Balance (If Applicable)
 
 - [ ] **Credits block when exhausted, unless the plan allows credit overage.** By default access is denied when plan credits + purchased credits = 0; with `blockOnExhaustion: false` and a price per credit, the shortfall is billed at renewal.
-- [ ] **Credit pack purchase works.** Customer buys a pack, credits are available immediately.
+- [ ] **Credit purchase works.** Customer buys a quantity of credits, credits are available immediately.
 - [ ] **Purchased credits survive cancellation.** Cancel and reactivate, verify purchased credits are restored.
 - [ ] **Balance top-up works.** Customer adds funds, balance is updated immediately.
 - [ ] **Balance blocking/overage works.** Test both `blockOnExhaustion: true` (blocks immediately) and `false` (allows negative balance, charges at period end).

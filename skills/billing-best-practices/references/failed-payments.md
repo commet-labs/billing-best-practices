@@ -20,7 +20,7 @@ Automatic retries (with backoff)
                             --> otherwise canceled, cancelReason "dunning_exhausted" (access revoked)
 ```
 
-The customer keeps access during the grace period: usage and seats keep working. This is intentional -- cutting off access immediately punishes customers for problems that are usually temporary and outside their control. New purchases are blocked, though: while `past_due`, plan changes, add-ons, credit packs and balance top-ups are rejected until the outstanding invoice is paid, and the API error's `details.recoveryUrl` is the link where the customer pays it.
+The customer keeps access during the grace period: usage and seats keep working. This is intentional -- cutting off access immediately punishes customers for problems that are usually temporary and outside their control. New purchases are blocked, though: while `past_due`, plan changes, add-ons, credit purchases and balance top-ups are rejected until the outstanding invoice is paid, and the API error's `details.recoveryUrl` is the link where the customer pays it.
 
 ## Retry Schedule
 
