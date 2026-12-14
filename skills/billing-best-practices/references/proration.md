@@ -166,7 +166,7 @@ The discount ends with the change only when the Offer is limited to plans or a b
 
 2. **Period resets on upgrade.** The new billing period starts from the upgrade date, not the original billing day.
 
-3. **Purchased credits survive everything.** Plan credits reset on upgrade, but purchased credits are never touched.
+3. **Purchased credits survive plan changes.** Plan credits reset on upgrade, but purchased credits are never touched. They expire only on the date the plan's purchase expiry gives each purchase, when it sets one.
 
 4. **Multiple upgrades in the same period** are each calculated independently. No accumulation from previous changes.
 
