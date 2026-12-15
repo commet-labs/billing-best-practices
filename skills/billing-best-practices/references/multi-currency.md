@@ -13,20 +13,16 @@ Checkout request arrives
 Country resolved (e.g., Brazil)
   |
   v
-Does the selected price have a Market override for Brazil?
+Does the plan version have a price for Brazil?
   |
-  +--> Yes --> Charge the Market's price and currency
+  +--> Yes --> Charge that price in the configured currency
   |
-  +--> No --> Does the plan version have a price for Brazil?
-                |
-                +--> Yes --> Charge that price in the country's currency (BRL)
-                |
-                +--> No --> Charge in USD at the base price
+  +--> No --> Charge the base price in USD
 ```
 
-In Commet Sandbox, the public **Country** control overrides request-country resolution so you can test another country or Market. Live checkout ignores that override. Billing address remains relevant to tax and payment processing, but it does not select the price.
+In Commet Sandbox, the public **Country** control overrides request-country resolution so you can test another country. Live checkout ignores that override. Billing address remains relevant to tax and payment processing, but it does not select the price.
 
-Regional pricing configured for a currency applies to every country that uses that currency. A plan version can also price countries one by one, each with its own currency and price. Each value is either derived from the USD value at the exchange rate you set or stored as a manual override. Markets are optional and available to Enterprise organizations: they group countries that need an explicit price and currency different from their regional default. A non-USD Market price requires regional pricing for that currency on the plan first.
+Regional pricing configured for a currency applies to every country that uses that currency. A plan version can also price countries one by one, each with its own currency and price. Each value is either derived from the USD value at the exchange rate you set or stored as a manual override.
 
 ```typescript
 import { Commet } from "@commet/node";
@@ -53,20 +49,6 @@ await commet.plans.setRegionalPricing({
   exchangeRate: 5.4,
   prices: [{ priceId: price.id, price: 29900 }],
 });
-
-// Optional: a reusable Market overrides price and currency for a country group
-const southernCone = await commet.markets.create({
-  name: "Southern Cone",
-  countryCodes: ["BO", "PY", "UY"],
-});
-
-await commet.plans.updatePrice({
-  id: plan.id,
-  priceId: price.id,
-  marketPrices: [
-    { marketGroupId: southernCone.id, currency: "usd", price: 3900 },
-  ],
-});
 ```
 
 ## Currency Is Immutable
@@ -78,7 +60,7 @@ Once a customer makes their first payment, `subscription.currency` is locked: it
 - Revenue tracking is predictable
 - Proration calculations are always in one currency
 
-If a customer moves countries and needs a different currency, they must cancel and create a new subscription. A version that does not sell the subscription's currency in its country refuses a version move, and the reactivation of a canceled subscription, with `422 missing_regional_price`. A subscription that pays a Market price keeps paying it through version moves.
+If a customer moves countries and needs a different currency, they must cancel and create a new subscription. A version that does not sell the subscription's currency in its country refuses a version move, and the reactivation of a canceled subscription, with `422 missing_regional_price`.
 
 The one exception is a version move to USD. `subscriptions.changeVersion`, `plans.createMove`, `plans.publishDraft` and `plans.archiveExperiment` accept `currency: "usd"` (`changeVersion` directly; the plan calls per subscriber in `changes`). When the new version doesn't sell the subscription's currency in its country, the subscription then pays the version's USD price from its next renewal, and the whole move waits for that renewal. The move is refused with a `currency_held_by_*` code while the subscription pays through dLocal, is on a balance plan, or holds customer credit, a fixed-amount discount, an unused prepaid period or a scheduled pause.
 
@@ -191,9 +173,9 @@ Provider fees, settlement, and net values remain provider-owned. Do not synthesi
 
 ## Fallback Behavior
 
-If the request country has no Market override on the selected price, the plan version's price for that country applies. If the version does not price that country, the system falls back to the base USD amount.
+Checkout uses the plan version's price for the request country. If the version does not price that country, the system falls back to the base USD amount.
 
-This means you can roll out regional pricing incrementally -- start with your largest non-USD currencies and add Markets only where a country group needs a different price.
+You can start with your largest non-USD currencies and set individual country prices later.
 
 ## Related
 

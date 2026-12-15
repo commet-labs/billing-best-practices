@@ -107,7 +107,7 @@ app.post("/webhooks/commet", express.raw({ type: "application/json" }), async (r
 ## Multi-Currency (If Applicable)
 
 - [ ] **Regional prices are set.** Round numbers in each currency, not just exchange rate conversions.
-- [ ] **Country price resolution works.** Test request countries in Sandbox with the public Country override, including any Market overrides.
+- [ ] **Country price resolution works.** Test request countries in Sandbox with the public Country override, including countries with and without a configured price.
 - [ ] **Zero-decimal currencies are handled.** CLP, PYG, JPY, and KRW don't use decimal places.
 - [ ] **Invoices show the correct currency.** All amounts in the subscription's currency.
 - [ ] **Proration works in non-USD currencies.** Verify the math with a non-USD test subscription.
