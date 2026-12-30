@@ -121,7 +121,7 @@ Next renewal: May 15
 
 ## Why Downgrades Aren't Prorated
 
-Downgrades take effect at the end of the current period. The customer already paid for the cycle and keeps their current plan until it expires. Since there's no mid-cycle switch, there's nothing to prorate.
+Downgrades take effect at the end of the current period. The customer already paid for the cycle and keeps their current plan until it expires. Since there's no mid-cycle switch, there's nothing to prorate. A downgrade sent with `effective: "now"` does switch mid-cycle: it is prorated like an upgrade, and any credit left over stays as customer credit.
 
 ```typescript
 // Downgrades are scheduled, not immediate

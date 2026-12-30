@@ -6,6 +6,8 @@ Customers change plans. Upgrades, downgrades, interval changes -- each has diffe
 
 Define upgrade and downgrade direction in the catalog. In Commet, plan groups use `sortOrder`; price is not the classifier. Interval direction and paid/free transitions have their own explicit rules.
 
+The catalog decides by default. An API request between paid plans can choose for itself: `effective: "now"` applies the change at once with proration, `effective: "period_end"` waits for the renewal, and either one accepts any paid plan of the organization, also outside the plan group.
+
 ## Upgrades (Higher-Ordered Plan)
 
 | Aspect | Behavior |
@@ -75,7 +77,7 @@ await commet.subscriptions.changePlan({
 If the customer has 8 active seats and downgrades to a plan with 5 included seats, the outcome depends on the target plan's seat feature:
 
 - **Overage enabled:** they can downgrade and pay for 3 extra seats at the new plan's rate. Show: "You have 8 active seats. The Starter plan includes 5. You'll be charged for 3 extra seats at $15/seat."
-- **Overage disabled:** an immediate change is rejected with `seat_limit_exceeded`. A scheduled downgrade returns `seatLimitWarning` and is canceled at renewal if seats still exceed the limit. Ask the customer to remove seats first.
+- **Overage disabled:** an immediate change is rejected with `seat_limit_exceeded`. A scheduled downgrade returns `seatLimitWarning` and is canceled at renewal if seats still exceed the limit; one that sends `effective` is rejected at once instead. Ask the customer to remove seats first.
 
 #### Usage Exceeding New Limit
 
@@ -174,7 +176,7 @@ app.post("/webhooks/commet", express.raw({ type: "application/json" }), async (r
       break;
 
     case "subscription.plan_change_scheduled":
-      // Downgrade scheduled for end of period
+      // Plan or interval change scheduled for end of period
       await showScheduledChangeNotice(
         event.data.customerId,
         event.data.scheduledPlan.id,
